@@ -1,1 +1,61 @@
+name: Build Mandavoshka APK
 
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Скачать файлы репозитория
+        uses: actions/checkout@v4
+
+      - name: Установить Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Установить Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Подготовить веб-файлы игры
+        run: |
+          mkdir -p www
+          if [ -f "mandavoshka.html" ]; then
+            cp mandavoshka.html www/index.html
+          elif [ -f "index.html" ]; then
+            cp index.html www/index.html
+          else
+            echo "Ошибка: не найден файл mandavoshka.html или index.html"
+            exit 1
+          fi
+
+      - name: Инициализировать Capacitor и Android-проект
+        run: |
+          npm init -y
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          npx cap init "Мандавошка" "com.mandavoshka.game" --web-dir www
+          npx cap add android
+          npx cap sync android
+
+      - name: Добавить разрешение на вибрацию в AndroidManifest.xml
+        run: |
+          sed -i 's|</manifest>|    <uses-permission android:name="android.permission.VIBRATE" />\n</manifest>|' android/app/src/main/AndroidManifest.xml
+
+      - name: Собрать APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Сохранить готовый APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: mandavoshka-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
